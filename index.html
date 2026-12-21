@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" href="assets/favicon.png" type="image/png">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>吉姆美食收藏夹 · 美食点评地图</title>
+<meta name="description" content="吉姆个人口味排名：东莞及珠海餐厅点评地图，含评级、招牌菜、地址与一键导航。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="吉姆美食收藏夹">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="吉姆美食收藏夹 · 美食点评地图">
+<meta property="og:description" content="吉姆个人口味排名：东莞及珠海餐厅点评地图，含评级、招牌菜、地址与一键导航。">
+<!-- 部署后把 og:image 改为本站绝对地址，例如 https://你的域名/assets/cover.jpg -->
+<meta property="og:image" content="https://jimwuyuanjun-tech.github.io/jim-food-guide/assets/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="吉姆美食收藏夹 · 美食点评地图">
+<meta name="twitter:description" content="吉姆个人口味排名：东莞及珠海餐厅点评地图，含评级、招牌菜、地址与一键导航。">
+<meta name="twitter:image" content="https://jimwuyuanjun-tech.github.io/jim-food-guide/assets/cover.jpg">
+<link rel="stylesheet" href="assets/vendor/leaflet.css">
+<style>
+  :root{
+    --bg:#f5f6f8; --paper:#ffffff; --ink:#222222; --soft:#707070; --line:#eeeeee;
+    --brand:#ff6633; --brand-soft:#fff1ec; --gold:#ff9c25;
+    --r-god:#d4a017; --r-hang:#ff6633; --r-top:#ff9c25; --r-mid:#2f8f83; --r-npc:#9a9186; --r-low:#5c554d;
+    --shadow:0 4px 16px rgba(0,0,0,.08);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{font-family:"Noto Sans SC",-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.7}
+  .wrap{max-width:1200px;margin:0 auto;padding:0 18px}
+
+  header{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:13px 0}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .logo{height:44px;width:auto;max-width:180px;border-radius:10px;object-fit:contain}
+  .brand-sub{font-size:12.5px;color:var(--soft);white-space:nowrap}
+  .filters{display:flex;gap:7px;flex-wrap:wrap;margin-left:auto}
+  .chip{border:1px solid var(--line);background:var(--paper);color:var(--soft);border-radius:999px;padding:5px 13px;font-size:12.5px;cursor:pointer;font-family:inherit;transition:.16s;display:inline-flex;align-items:center;gap:6px}
+  .chip .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .chip:hover{border-color:var(--brand);color:var(--brand)}
+  .chip.active{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .chip.active .dot{background:#fff !important}
+
+  .intro{padding:22px 0 14px}
+  .hero-logo{display:block;margin:4px auto 18px;width:100%;max-width:330px;height:auto}
+  .intro p{font-size:13.5px;color:var(--soft);max-width:820px;line-height:1.85;margin:0 0 10px}
+  .intro .scale{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:13px}
+  .intro .scale span{display:inline-flex;align-items:center;gap:7px}
+  .intro .scale i{width:10px;height:10px;border-radius:50%;display:inline-block}
+
+  .layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;padding-bottom:26px}
+  body.no-map .layout{grid-template-columns:1fr}
+  #map{height:640px;border-radius:18px;box-shadow:var(--shadow);background:#eef0f2;z-index:0}
+  body.no-map #map{display:none}
+  .side{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .toolbar{display:flex;gap:10px;align-items:center}
+  .search{flex:1;border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:9px 14px;font-size:13.5px;font-family:inherit;color:var(--ink)}
+  .search:focus{outline:none;border-color:var(--soft)}
+  .count{font-size:12.5px;color:var(--soft);white-space:nowrap}
+
+  .list{display:flex;flex-direction:column;gap:12px;overflow-y:auto;max-height:640px;padding-right:2px}
+  body.no-map .list{max-height:none}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:15px 16px;cursor:pointer;transition:.16s;border-left:4px solid var(--r-npc)}
+  .card:hover{transform:translateY(-2px)}
+  .card.active{outline:2px solid var(--brand)}
+  .card[data-r="神の食物"]{border-left-color:var(--r-god)}
+  .card[data-r="夯"]{border-left-color:var(--r-hang)}
+  .card[data-r="顶级"]{border-left-color:var(--r-top)}
+  .card[data-r="人上人"]{border-left-color:var(--r-mid)}
+  .card[data-r="NPC"]{border-left-color:var(--r-npc)}
+  .card[data-r="拉完了"]{border-left-color:var(--r-low)}
+  .crow{display:flex;align-items:center;gap:10px}
+  .crow h3{font-size:15.5px;font-weight:700}
+  .badge{font-size:11.5px;font-weight:700;color:#fff;border-radius:999px;padding:2px 11px;white-space:nowrap}
+  .badge[data-r="神の食物"]{background:var(--r-god)}
+  .badge[data-r="夯"]{background:var(--r-hang)}
+  .badge[data-r="顶级"]{background:var(--r-top)}
+  .badge[data-r="人上人"]{background:var(--r-mid)}
+  .badge[data-r="NPC"]{background:var(--r-npc)}
+  .badge[data-r="拉完了"]{background:var(--r-low)}
+  .crow .area{margin-left:auto;font-size:12px;color:var(--soft)}
+  .r-icon{width:30px;height:30px;object-fit:contain;flex:none}
+  .popup-card .p-head{display:flex;align-items:center;gap:10px;margin-bottom:2px}
+  .popup-card .p-head h4{margin-bottom:0}
+  .r-icon-pop{width:40px;height:40px}
+  .dishes{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0 8px}
+  .dishes span{font-size:12px;background:var(--brand-soft);color:var(--brand);border-radius:999px;padding:3px 10px}
+  .review{font-size:13px;color:#333333}
+  .card-photo{width:100%;height:150px;object-fit:cover;border-radius:12px;margin:8px 0 2px;display:block}
+  .popup-card .p-photo{width:100%;height:140px;object-fit:cover;border-radius:10px;margin:4px 0 6px;display:block}
+  .addr{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--soft)}
+  .addr .nav{margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:var(--brand);text-decoration:none;font-weight:500}
+  .addr .nav:hover{text-decoration:underline}
+  .approx{font-size:11px;color:var(--gold)}
+
+  /* 最新调整滚动广播 */
+  .notice{background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:14px 16px;margin:4px 0 16px}
+  .notice-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .notice-title{font-size:13px;font-weight:700;color:var(--brand);background:var(--brand-soft);border-radius:999px;padding:5px 13px;white-space:nowrap}
+  .notice-viewport{overflow:hidden;position:relative;height:208px}
+  .notice-track{display:flex;flex-direction:column;animation:notice-scroll 16s linear infinite}
+  .notice:hover .notice-track,.notice:focus-within .notice-track{animation-play-state:paused}
+  @keyframes notice-scroll{0%{transform:translateY(0)}100%{transform:translateY(-50%)}}
+  .notice-item{padding:12px 2px;border-top:1px dashed var(--line);cursor:pointer}
+  .notice-item:first-child{border-top:none}
+  .notice-row1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .notice-date{color:var(--soft);font-size:12px;flex:none}
+  .notice-name{font-weight:600;font-size:13.5px}
+  .notice-rank{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
+  .notice-rank .arrow{color:var(--soft)}
+  .notice-note{color:#555;font-size:13px;line-height:1.7;margin-top:6px;white-space:normal;word-break:break-word}
+  .change-note{margin-top:9px;font-size:12.5px;color:#8a6510;background:#fbf6ec;border-radius:10px;padding:8px 11px;line-height:1.6}
+  .change-note .badge{font-size:10.5px;margin-left:6px}
+  .empty{color:var(--soft);text-align:center;padding:40px 0;font-size:14px}
+
+  .pin-icon{background:transparent !important;border:none !important;box-shadow:none !important;overflow:visible !important}
+  .pin-wrap{position:relative;display:flex;align-items:center;gap:7px;cursor:pointer;width:max-content}
+  .pin-wrap[dir="left"]{flex-direction:row-reverse}
+  .pin-dot{position:relative;width:22px;height:22px;flex:none}
+  .pin-core{position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 7px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}
+  .pin-core::after{content:"";width:6px;height:6px;background:#fff;border-radius:50%}
+  .lab{
+    font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap;
+    background:#fff;border:1.5px solid var(--line);border-left:4px solid #999;
+    border-radius:10px;padding:4px 11px;box-shadow:0 3px 10px rgba(0,0,0,.18);
+  }
+  @keyframes jim-pulse{0%{transform:scale(1);opacity:.45}70%{transform:scale(1.8);opacity:0}100%{transform:scale(1.8);opacity:0}}
+  .pin-pulse{position:absolute;inset:0;border-radius:50%;animation:jim-pulse 2.2s ease-out infinite}
+  .leaflet-popup-content-wrapper{border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.18)}
+  .leaflet-popup-content{margin:12px 14px;line-height:1.6}
+  .popup-card{font-family:inherit;min-width:220px}
+  .popup-card h4{font-size:15px;margin-bottom:2px}
+  .popup-card .p-area{font-size:12px;color:var(--soft);margin-bottom:6px}
+  .popup-card .p-review{font-size:12.5px;color:#333333;max-width:260px}
+  .popup-card .p-addr{font-size:12px;color:var(--soft);margin-top:8px}
+  .popup-card a{display:inline-block;margin-top:9px;font-size:12.5px;font-weight:500;color:#fff;background:var(--brand);border-radius:10px;padding:6px 13px;text-decoration:none}
+  .leaflet-control-attribution{font-size:10px;color:#9a9186}
+
+  footer{border-top:1px solid var(--line);padding:22px 0 38px}
+  footer p{font-size:12.5px;color:var(--soft);max-width:820px}
+  footer .note{margin-top:8px}
+
+  @media (max-width:900px){
+    .layout{grid-template-columns:1fr;gap:12px}
+    #map{height:50vh;min-height:320px}
+    .list{max-height:none}
+    .nav{gap:10px}
+    .filters{margin-left:0;width:100%;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+    .chip{flex:none}
+  }
+  @media (max-width:640px){
+    .logo{height:32px;max-width:124px}
+    .hero-logo{max-width:210px;margin-bottom:14px}
+    .brand-sub{display:none}
+    .crow{flex-wrap:wrap;gap:8px}
+    .crow .area{margin-left:0}
+    .intro{padding:18px 16px 12px;background:var(--brand-soft);border-radius:16px}
+    .intro p{font-size:12.5px;line-height:1.85}
+    .popup-card{min-width:0;max-width:240px}
+    .popup-card .p-review{max-width:220px}
+    .lab{font-size:11px;padding:3px 8px}
+    .card{padding:13px 14px}
+    .r-icon{width:26px;height:26px}
+    .r-icon-pop{width:34px;height:34px}
+    .notice-viewport{height:236px}
+    .notice-rank{margin-left:0}
+    .notice-row1{gap:8px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <div class="brand"><img class="logo" src="assets/logo-jim.png" alt="吉姆美食收藏夹"><span class="brand-sub">美食点评地图 · 个人口味排名</span></div>
+    <div class="filters" id="filters">
+      <button class="chip active" data-r="all">全部</button>
+      <button class="chip" data-r="神の食物"><span class="dot" style="background:var(--r-god)"></span>神の食物</button>
+      <button class="chip" data-r="夯"><span class="dot" style="background:var(--r-hang)"></span>夯</button>
+      <button class="chip" data-r="顶级"><span class="dot" style="background:var(--r-top)"></span>顶级</button>
+      <button class="chip" data-r="人上人"><span class="dot" style="background:var(--r-mid)"></span>人上人</button>
+      <button class="chip" data-r="NPC"><span class="dot" style="background:var(--r-npc)"></span>NPC</button>
+      <button class="chip" data-r="拉完了"><span class="dot" style="background:var(--r-low)"></span>拉完了</button>
+    </div>
+  </div>
+</header>
+
+<section class="wrap intro">
+  <img class="hero-logo" src="assets/logo-jim.png" alt="吉姆美食收藏夹">
+  <p>在东莞生活了二十多年，吃过大大小小的店数不过来，为方便亲朋好友参考我的口味，整理成这张地图。评分仅代表个人爱吃“老野饭”的口味排名；个人觉得商场店可能没有明火烹饪、多是 SOP 出品，所以很少列举商场店铺，个别列入的确实好吃才推荐。</p>
+  <div class="scale">
+    <span><i style="background:var(--r-god)"></i>神の食物</span>
+    <span><i style="background:var(--r-hang)"></i>夯</span>
+    <span><i style="background:var(--r-top)"></i>顶级</span>
+    <span><i style="background:var(--r-mid)"></i>人上人</span>
+    <span><i style="background:var(--r-npc)"></i>NPC</span>
+    <span><i style="background:var(--r-low)"></i>拉完了</span>
+    <span style="color:var(--soft)">评级从高到低：夯 ＞ 顶级 ＞ 人上人 ＞ NPC ＞ 拉完了</span>
+  </div>
+</section>
+
+<section class="wrap">
+  <div class="notice" id="notice">
+    <div class="notice-head"><div class="notice-title">最新调整</div></div>
+    <div class="notice-viewport"><div class="notice-track" id="noticeTrack"></div></div>
+  </div>
+</section>
+
+<section class="wrap layout">
+  <div id="map"></div>
+  <div class="side">
+    <div class="toolbar">
+      <input class="search" id="search" type="text" placeholder="搜索店名、推荐菜或点评">
+      <span class="count" id="count"></span>
+    </div>
+    <div class="list" id="list"></div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>说明：评分与点评均为个人口味记录；地址与点位来自公开地图 POI，个别小店按所在商圈定位（页面已标注），精确位置以导航搜索店名为准。营业时间、价格与门店状态可能变动，出行前建议核实。</p>
+    <p class="note">整理日期 2026年12月 · 后续新增店铺会持续补充到本页。</p>
+  </div>
+</footer>
+
+<script src="assets/vendor/leaflet.js"></script>
+<script>
+/* ===================== 店铺数据（后续补充在此追加对象即可） =====================
+   coord: [纬度, 经度]；approx: true 表示按商圈定位，非门牌精确坐标；photo（可选）为门面图托管 URL，缺省时详情不显示图片
+========================================================================= */
+const DATA = [
+  {
+    name:"杞兴东莞烧鹅（石井路）", area:"东城 · 石井", rating:"顶级", approx:false,
+    addr:"东城街道石井路21号102室", coord:[23.027181,113.797230],
+    dishes:["烧鹅","烧鹅腿","烧鹅濑粉","鹅肠"],
+    review:"东城石井烧鹅的排队王，被网红带爆。这家确实有一点自己的风味，烧鹅里面带药材；大清早不用排队时吃过一次烧鹅腿，味道挺不错。正常时段大排长龙，望而却步。"
+  },
+  {
+    name:"溢香砂锅粥（石井路店）", area:"东城 · 石井", rating:"夯", approx:false,
+    addr:"东城街道石井大道50号（石井路44号104室）", coord:[23.026928,113.796936],
+    dishes:["生腌蚝","生腌虾","生腌蟹","潮汕砂锅粥"],
+    review:"普通的潮汕砂锅粥大排档，但生腌爽爆了。想吃生腌可以盲冲，推荐生腌蚝、生腌虾和蟹；别的可以不冲，或点个砂锅粥中和咸味。招牌亮点是生腌。"
+  },
+  {
+    name:"八珍南洋（南城店）", area:"南城 · 菊香苑 / 汇一城", rating:"夯", approx:false,
+    addr:"南城街道元美东路9号1084号（菊香苑，汇一城附近）", coord:[23.006819,113.752509],
+    dishes:["八珍牛肉越南粉","叻沙檬粉","鸡米花","炸虾饼"],
+    photo:"assets/shops/03.jpg",
+    review:"在东莞吃到最好吃的一家越南粉，无限趋近越南本地味道；汤头微甜，皱皮的粉越吃越上头。"
+  },
+  {
+    name:"石龙小竹园（东城分店）", area:"东城 · 东城中路", rating:"顶级", approx:false,
+    addr:"东城中路东城段580号128室（另有石龙镇昌平路老店）", coord:[23.047615,113.779830],
+    dishes:["豆皮鸡","煎豆腐 / 黄金豆腐","团购套餐"],
+    review:"粤菜风格、粤菜口味，有团购套餐，菜量丰富、便宜好吃；豆皮鸡、煎豆腐口味相当可以。因地理位置原因，去到也不用排队。"
+  },
+  {
+    name:"锅虹涮涮锅（雍华庭）", area:"东城 · 雍华庭", rating:"顶级", approx:false,
+    addr:"东城西路101号雍华庭7号铺", coord:[23.031965,113.768339],
+    dishes:["一人一锅小火锅","火锅食材套餐","台湾料理"],
+    review:"清淡饮食的小火锅，一人一锅，台湾料理店；涮火锅的食材新鲜，点一个火锅食材套餐自己用小火锅涮。装修还是二十年前的感觉，很有台湾腔调；健身时想吃干净的食物可以试试。"
+  },
+  {
+    name:"开心果牛扒城（雍华庭）", area:"东城 · 雍华庭", rating:"顶级", approx:false,
+    addr:"东城西路135-141号都市e站商务写字楼1层（雍华庭32号铺）", coord:[23.032189,113.766898],
+    dishes:["牛排","高压锅生蚝","大什扒"],
+    review:"东城人儿时回忆，实现牛排平权的店：三十到六十元可以给一大块牛排；另有一打高压锅生蚝也不贵。味道和性价比都不错。"
+  },
+  {
+    name:"阳山牛杂（乌石岗）", area:"东城 · 乌石岗", rating:"顶级", approx:false,
+    addr:"东城街道商业街路32号102室（乌石岗市场西北角，平岭路与商业街路交汇处）", coord:[23.025037,113.790044],
+    dishes:["牛杂","牛蒡","鸡肉白肠"],
+    review:"好吃是好吃，牛杂新鲜，爱吃他家的牛蒡和鸡肉白肠；但每次价格贵到起飞，已经完全偏离正常牛杂水平，而且不缺客户、需要排队。美食需要兼顾价格和味道，怕被刺到的朋友小心点菜。"
+  },
+  {
+    name:"石井客家美食（石井新村店）", area:"东城 · 石井新村", rating:"人上人", approx:false,
+    addr:"东城街道石井新村1巷26号", coord:[23.024524,113.797244],
+    dishes:["客家家常菜"],
+    review:"村子里的小饭店，客家老板一家人开的。之前去菜还没涨价，经常当家常菜吃；最近去菜品普遍涨价，性价比被拉低，但味道还是 ok。"
+  },
+  {
+    name:"峡山阿仙面汤（东城店）", area:"东城 · 石井", rating:"人上人", approx:false,
+    addr:"东城街道东昇路东城段41号105室（东升路50号，近石井市场）", coord:[23.021470,113.798563],
+    dishes:["潮汕面汤","滚汤"],
+    review:"潮汕口味、吃得清淡，连吃几天高油大餐之后会很想吃清淡、汤汤水水的东西。这家是原原本本食材本味的潮汕面汤店，汤是滚汤不是老火浓汤，腻的时候来一碗相当不错。"
+  },
+  {
+    name:"喜儿利东糖水店（世博店）", area:"东城 · 世博广场", rating:"人上人", approx:false,
+    addr:"东城世博广场H区1111室", coord:[23.033321,113.778126],
+    dishes:["糖水","焗饭","碟头饭","小吃"],
+    review:"东城世博的利东糖水店，款式齐全，焗饭、碟头饭、饮料、小吃、糖水该有的都有；味道中规中矩，价格中上，就是茶餐厅水平。属于不知道去哪里吃饭的保底选项。"
+  },
+  {
+    name:"永成糖水（石碣）", area:"石碣镇 · 唐洪", rating:"人上人", approx:false,
+    addr:"石碣镇唐洪社区晋煌一路109-111号", coord:[23.105640,113.842107],
+    dishes:["糖水","小吃","捞面","碟头饭"],
+    review:"糖水类目很多，但个人觉得没那么神；做糖水、小吃、捞面、碟头饭，是普通人的多选择饭堂。风很大，排长队有点没必要，路过可以打包个糖水喝喝；停车可以停到对面，但要过一条大马路到对面，不算方便，周围没有停车场。"
+  },
+  {
+    name:"棉记糖水", area:"东城 · 堑头 / 瑞龙路", rating:"人上人", approx:false,
+    addr:"东城街道堑头瑞龙路13号101室", coord:[23.053502,113.766806],
+    dishes:["糖水","糖不甩","海带绿豆沙","陈皮红豆沙"],
+    review:"类目和永成、利东差不多，卖的东西也差不多，对我来说没啥差别；永成排队的话可以试试棉记糖水。"
+  },
+  {
+    name:"粤姐开饭", area:"东城 · 东升路（近石井）", rating:"NPC", approx:true, tipDir:"left",
+    addr:"东城街道东昇路东城段45号111室（近峡山阿仙面汤，隔壁不远）", coord:[23.021900,113.798050],
+    dishes:["快餐蒸品"],
+    review:"就在星河城附近、东升路沿街店。整体是一间普普通通的快餐蒸品店。"
+  },
+  {
+    name:"阿嫂记靓汤（天宝店）", area:"莞城 · 东城中路（天宝）", rating:"夯", approx:false,
+    addr:"莞城街道东城中路莞城段626号104室（达鑫创富中心内，近天宝地铁站）", coord:[23.049875,113.779065],
+    dishes:["黄椒酱蒸牛蛙","老火靓汤","啫啫菜"],
+    review:"隐藏神秘宝藏料理店，点的每一道菜都不踩雷；招牌黄椒酱蒸牛蛙好吃爆了，咸咸的、甜甜的、辣辣的，其他菜也都很好吃。这家不上团购，也很多人吃，好店不需要引流。"
+  },
+  {
+    name:"肥仔哥烧鹅（虹桥市场店）", area:"厚街镇 · 虹桥市场", rating:"夯", approx:false,
+    addr:"厚街镇虹桥石角路12号（万丰商业大厦，近虹桥市场）", coord:[22.941871,113.656581],
+    dishes:["烧鹅饭","豆皮鸡","叉烧","烧鸭饭","自选快餐"],
+    review:"烧腊快餐店，白切鸡、豆皮鸡、叉烧、烧鸭、烧鹅烧腊饭，还有自选快餐。通常来这家吃烧腊，豆皮鸡是必点，叉烧也很好吃；对出品评价非常高，在烧腊快餐店里属于夯。"
+  },
+  {
+    name:"香辉食馆", area:"厚街镇 · 商业广场", rating:"NPC", approx:false,
+    addr:"厚街镇西元路厚街商业广场A座101号（新兴路口，24小时）", coord:[22.941479,113.657149],
+    dishes:["烧鹅濑粉","叉烧濑粉","烧肉"],
+    review:"同样是烧腊店，并不清楚为什么他们家这么火爆；去吃的时候烧鹅濑粉非常咸，其他朋友也觉得很咸，所以给个 NPC。"
+  },
+  {
+    name:"食得福", area:"厚街镇 · 厚街中学（分店）", rating:"人上人", approx:true,
+    addr:"厚街镇（分店分布珊瑚路43号、下元路27号、体育路30号；此为厚街中学附近分店）", coord:[22.927500,113.662000],
+    dishes:["烧鹅濑粉","烧腊快餐"],
+    review:"烧腊快餐类餐馆，自从在厚中开了分店之后人气低了不少；普普通通、normal 的烧腊快餐，和香辉一个等级，只是这家可能没那么咸。"
+  },
+  {
+    name:"左邻右你烘焙（新兴路店）", area:"厚街镇 · 新兴路", rating:"顶级", approx:false,
+    addr:"厚街镇厚街社区新兴路23号之2", coord:[22.940913,113.659689],
+    dishes:["牛奶菠萝包","抹茶菠萝包","巧克力菠萝包","咸蛋黄菠萝包"],
+    review:"以前的美心饼屋，可能有商标冲突后来改成左邻右你；从小吃到大的菠萝包，最开始只有牛奶菠萝包，后面有抹茶、巧克力、咸蛋黄等夹心菠萝包，味道都很不错，老牌子面包店了。"
+  },
+  {
+    name:"喜上喜愚公饮食店", area:"厚街镇 · 新房路 / 新兴路", rating:"顶级", approx:false,
+    addr:"厚街镇新房路135号（新兴路停车场4号，近美心饼屋）", coord:[22.941355,113.658839],
+    dishes:["糯米鸡","凤爪","烧麦","一盅两件"],
+    review:"从小吃到大的早餐、茶点店，都是大姨手工做的；以前好像是老居民楼的门面，后面搬到附近了。味道都不错，最爱吃他家的糯米鸡。"
+  },
+  {
+    name:"奇香云吞面（东风一路店）", area:"厚街镇 · 东风路", rating:"NPC", approx:true,
+    addr:"厚街镇东风一路18号101室", coord:[22.942200,113.659000],
+    dishes:["传统猪肉云吞","竹升面","碱水面云吞面"],
+    review:"看着长大的云吞面店，最原始的猪肉馅云吞、最原始的竹升面，碱水味的云吞面，老辈子的传统口味。"
+  },
+  {
+    name:"巷子糖水店（新房路）", area:"厚街镇 · 新房路", rating:"NPC", approx:false,
+    addr:"厚街村新房路尚书里三巷一号", coord:[22.939944,113.658909],
+    dishes:["传统糖水","腊鸭肾","咸骨粥"],
+    review:"看着长大的糖水店，味道也是传统糖水店的口味，没太多点评。"
+  },
+  {
+    name:"洪记糖水（虹桥市场）", area:"厚街镇 · 虹桥市场 / 新塘一路", rating:"人上人", approx:true,
+    addr:"厚街镇新塘一路41号（近虹桥市场，约500米）", coord:[22.942582,113.655398],
+    dishes:["传统糖水","咸骨粥","煲仔饭","卤水串串"],
+    review:"同样是看着长大的糖水店，传统糖水店口味，没太多点评，但感觉好像比巷子糖水好喝一点。"
+  },
+  {
+    name:"洪舟麻哥面（汉邦66）", area:"厚街镇 · 珊美 / 康乐西路", rating:"夯", approx:false,
+    addr:"厚街镇康乐西路10号（近汉邦66、珊瑚路，24小时）", coord:[22.931337,113.663593],
+    dishes:["麻哥面","杂酱面","卤猪耳朵","卤鸡腿","鸭头","卤蛋"],
+    review:"老四川面馆，似乎24小时营业，家族式企业，好像全家人一起经营这家面馆。麻哥面、杂酱面啥面都有，四川料理，另点卤水猪耳朵、鸡腿、鸭头、卤蛋等小吃；面馆之中给到夯。"
+  },
+  {
+    name:"老四川麻辣烫（厚中麻辣烫）", area:"厚街镇 · 厚街中学 / 珊瑚路", rating:"NPC", approx:true,
+    addr:"厚街镇珊瑚路77号（近厚街中学）", coord:[22.933500,113.660500],
+    dishes:["麻辣烫"],
+    review:"身边人推荐然后去吃的，中规中矩，汤底有点咸；主要是结账的时候被刺了一下，偏离麻辣烫正常价格，网上这家店风很大，觉得一般般。"
+  },
+  {
+    name:"慢酵", area:"厚街镇 · 厚街中学 / 教育路", rating:"人上人", approx:false,
+    addr:"厚街镇教育路2号102室", coord:[22.934009,113.659990],
+    dishes:["恰巴塔","盐面包","法式面包","日式面包"],
+    review:"厚街中学的面包店，法式包为主、一点点日式包，想吃恰巴塔和盐面包会去买。"
+  },
+  {
+    name:"鹏叔叔炸鸡（明丰广场）", area:"厚街镇 · 珊美 / 明丰广场", rating:"夯", approx:false,
+    addr:"厚街镇康乐南路145号明丰广场F1（近珊美地铁站）", coord:[22.926937,113.662694],
+    dishes:["现炸炸鸡","爆汁炸鸡"],
+    review:"这家炸鸡以前叫胖老爹，后来改鹏叔叔，但异常好吃；吃过的炸鸡里属于 top1 级别，真的会爆汁，但是要趁热吃，一定要趁热吃。"
+  },
+  {
+    name:"点得喜茶市（厚街店）", area:"厚街镇 · 珊美 / 华科城", rating:"顶级", approx:false,
+    addr:"厚街镇莞太路珊美段29号华科城一层", coord:[22.926075,113.662275],
+    dishes:["全天茶市","手工茶点","点菜吃饭"],
+    photo:"assets/shops/27.jpg",
+    review:"这家茶市是全天茶市，同样手工做，也有点菜吃饭的菜品，都不踩雷；但有知情朋友说卫生不咋地，我没见到过后厨，单从味道上评价给到顶级。"
+  },
+  {
+    name:"四月咖啡、蛋糕（珊瑚路）", area:"厚街镇 · 珊瑚路", rating:"NPC", approx:false,
+    addr:"厚街镇珊瑚路18号101室", coord:[22.935373,113.658353],
+    dishes:["咖啡","蛋糕"],
+    review:"小红书上风很大，而且没地方停车，人满为患，去到也很难蹲到位置；饮品普普通通，蛋糕也没有很好吃，只能给到 NPC。"
+  },
+  {
+    name:"躲猫猫蛋糕", area:"厚街镇 · 厚街中学 / 公园新村", rating:"人上人", approx:false,
+    addr:"厚街镇公园新村十五巷3号（厚街中学后面小路）", coord:[22.935242,113.659352],
+    dishes:["蛋糕","饮品"],
+    review:"厚街中学后面小路里藏着的蛋糕店，蛋糕比四月好吃，饮品感觉哪里都大差不差，主要看蛋糕好不好吃；除了没地方停车，蛋糕是好吃的。"
+  },
+  {
+    name:"英子（台湾卤肉饭）", area:"厚街镇 · 永泰路 / 珊美", rating:"人上人", approx:false,
+    addr:"厚街镇永泰路东6-1号（卓恩第二幼儿园前面）", coord:[22.933557,113.657927],
+    dishes:["台湾卤肉饭","凤梨苦瓜汤"],
+    review:"厚街有很多台湾菜，但感觉台湾菜口味和我的粤菜胃还有点不一样，总体没有很偏好台湾菜；不过英子的卤肉饭不错，凤梨苦瓜汤也挺新奇（过去没吃过的口味，但味道不错），给到人上人。"
+  },
+  {
+    name:"满庭香", area:"厚街镇 · 康乐南路 / 珊美", rating:"NPC", approx:false,
+    addr:"厚街镇康乐南路市场南3号（近华润商场）", coord:[22.934044,113.666986],
+    dishes:["台中肉圆","肉羹面","草仔粿"],
+    review:"这家也是台湾菜，小红书对它评价很高，但觉得一般般；点了台中肉圆，酱的口味以及肉圆有点像蒸米浆的口感，不是很感冒，给到 NPC。"
+  },
+  {
+    name:"今一靓汤（明丰大厦店）", area:"厚街镇 · 康乐北路", rating:"NPC", approx:false,
+    addr:"厚街镇康乐北路25号明丰大厦2楼", coord:[22.939575,113.669669],
+    dishes:["老火靓汤","顺德小炒"],
+    photo:"assets/shops/32.jpg",
+    review:"从小看着我长大的，以前没怎么吃过；近两年搞餐饮的太卷，上团购折扣力度很大，菜品口味平平无奇，给到 NPC。"
+  },
+  {
+    name:"有米喝靓汤（中兴路）", area:"厚街镇 · 中兴路", rating:"顶级", approx:false,
+    addr:"厚街镇中兴路14号（中安国际大厦东门旁）", coord:[22.943484,113.666295],
+    dishes:["白切猪手","粤菜家常菜","点菜送饭"],
+    review:"粤菜家常菜的代表，味道好，可以带家人、朋友聚餐来吃；点菜送饭类型的餐饮店，菜品都很不错，最喜欢白切猪手，其他菜也不踩雷；除了没有独立停车场，差一点到夯，给到顶级。"
+  },
+  {
+    name:"齿留香夜粥（湖光路）", area:"厚街镇 · 湖光路 / 珊瑚路", rating:"顶级", approx:false,
+    addr:"厚街村湖光路3号（鹅粥夜宵店，近珊瑚路）", coord:[22.932454,113.655801],
+    dishes:["鹅粥","粥配油条","炒粉","粽子","炒青菜"],
+    review:"这家店搬了好几次了，都搬到这附近；蛮喜欢喝粥，特别是粥配油条、炒粉，他家还有粽子、炒青菜等；夜粥推荐，给到顶级。"
+  },
+  {
+    name:"潮合牛肉店", area:"厚街镇 · 湖光路", rating:"夯", approx:false,
+    addr:"厚街村湖光路4号（海潮酒店旁，近富邦大厦）", coord:[22.932156,113.655728],
+    dishes:["牛肉火锅","手打牛肉丸","牛肉烧烤串"],
+    review:"牛肉火锅无需多说，肉好、丸好，锅底无需太多食材，店外还有烤炉做牛肉烧烤串；厚街牛肉火锅店首推这家，店里还有大肥猫和大肥狗，情绪价值拉满，对面有停车场，给到夯。"
+  },
+  {
+    name:"楼兰烧烤（道滘分店）", area:"道滘镇 · 振兴路", rating:"顶级", approx:false,
+    addr:"道滘镇振兴路东195号广华中心广场理想庭（景福一横路附近）", coord:[23.006460,113.677357],
+    dishes:["新疆烧烤","烤羊肉","烤串"],
+    review:"这家烧烤的羊怎么做到没有羊膻味？有点东西的，新疆阿达西开的烧烤店，环境一般，但口味是真不错；附近停车只能沿街停，有点难停；综合给到顶级。"
+  },
+  {
+    name:"明家饭香", area:"道滘镇 · 富华路", rating:"顶级", approx:false,
+    addr:"道滘镇富华路街面39号（永庆村富华路39号第一层）", coord:[22.996498,113.657015],
+    dishes:["明家烧鸡","禾虫","蟛蜞汤","水乡私房菜"],
+    review:"本来这家是力荐的，烧鸡烧出来会流汁水，其他水乡菜也好吃，有禾虫、蟛蜞等水乡特色菜；但最近线上营销力度太大，人太多要排队，综合给顶级。"
+  },
+  {
+    name:"伟记牛蹄", area:"道滘镇 · 昌平深涌", rating:"夯", approx:false,
+    addr:"道滘镇昌平深涌村二十五巷9号（江景路与新风路交叉口西南）", coord:[23.015505,113.697834],
+    dishes:["牛蹄","牛蹄煲"],
+    review:"这家店直接把空地推成停车场，主要吃牛蹄，便宜又好吃、量大管饱；价格真心不贵，但大部分时候需要打包盒打包，量太大；牛蹄类目可以给到夯。"
+  },
+  {
+    name:"鹅掂（大岭山烧鹅·东城店）", area:"东城 · 33小镇", rating:"顶级", approx:false,
+    addr:"东城主山乌石岗工业路东城33小镇品普楼地铺13号", coord:[23.025872,113.792382],
+    dishes:["明档烧腊","煎豆腐","炒鱼片","豉油皇鹅肠"],
+    photo:"assets/shops/39.jpg",
+    review:"本来是做明档烧腊的，后来随着历史演变开了店铺，菜做得也不错；煎豆腐、炒鱼片和鹅肠味道都不错，属于不知道吃啥、保底必吃类目；综合给到顶级。"
+  },
+  {
+    name:"中兴捆粄（钟兴捆粄炖汤）", area:"大岭山镇 · 中兴路 / 西正路", rating:"顶级", approx:false,
+    addr:"大岭山西正路153号（近教育北街，中兴路160号一带）", coord:[22.910082,113.845765],
+    dishes:["客家捆粄","捆粄配汤"],
+    review:"大岭山的食店大部分开在路边，路窄且很多电驴，交通状况复杂，比较难停车；捆粄是客家美食，米浆蒸熟、包馅料，配汤真是一流；这家给到顶级。"
+  },
+  {
+    name:"激扬老牛牛肉面", area:"大岭山镇 · 西正路", rating:"顶级", approx:false,
+    addr:"大岭山镇西正路11号（揭阳老牛牛肉面）", coord:[22.905984,113.836670],
+    dishes:["潮汕牛肉拌面","牛肉汤面","牛骨汤底"],
+    review:"这家也是潮汕老板开的揭阳牛肉面店，有拌面加汤、有牛肉汤面，主要是汤底醇厚、牛骨汤底，味道很不错；给到顶级。"
+  },
+  {
+    name:"徊雁香猪肚鸡", area:"大岭山镇 · 新世纪领居", rating:"顶级", approx:false,
+    addr:"大岭山镇新世纪领居127栋103-104号铺（领尚沃尔玛隔壁路旁）", coord:[22.910621,113.833727],
+    dishes:["猪肚鸡","猪肚煲鸡锅底"],
+    photo:"assets/shops/42.jpg",
+    review:"在大岭山领尚沃尔玛隔壁的路旁，猪肚鸡煲汤底浓郁，猪肚煲鸡应该煲了不少时间，味道很好；给到顶级。"
+  },
+  {
+    name:"劳伦披萨（新世纪领居店）", area:"大岭山镇 · 新世纪领居", rating:"人上人", approx:false,
+    addr:"大岭山镇新世纪领居2期玉屏路106号", coord:[22.908029,113.831632],
+    dishes:["手工披萨","意面"],
+    photo:"assets/shops/43.jpg",
+    review:"听说老外对它评价颇高，可能自己品不出披萨的优劣，饼胚可能做得很优秀，味道也不错；按自己口味给到人上人。"
+  },
+  {
+    name:"黑卤蛋正宗重庆小面", area:"大岭山镇 · 金山街", rating:"顶级", approx:true,
+    addr:"大岭山镇金山街43号101室", coord:[22.902069,113.838746],
+    dishes:["豌杂面","豌豆酱"],
+    review:"这家重庆小面是一个客家阿姨开的，作为广东人很吃这一个口味；每次去都吃豌杂面，豌杂有时候会烂一点、有时没那么烂，阿姨自己打的豌豆酱，味道很好；给到顶级。"
+  },
+  {
+    name:"川味园（花园新村店）", area:"东城 · 花园新村", rating:"人上人", approx:false,
+    addr:"东城街道堑头社区堑何大街A5号（堑何大街5号）", coord:[23.050180,113.761376],
+    dishes:["干煸四季豆","干锅田鸡","拔丝地瓜","水煮牛肉"],
+    adjust:{ date:"2026年12月8日", from:"顶级", to:"人上人", note:"涨价了太贵了！！！之前可以吃4个菜的钱现在只够吃3个菜。" },
+    review:"之前很喜欢去他家吃饭，重油够味道的川菜，干煸四季豆、田鸡类的都好吃，还有拔丝地瓜等，菜品很多、味道也好；但最近好像涨价得厉害、掉分，而且小巷子里不好停车；综合给顶级。"
+  },
+  {
+    name:"穗穗湘", area:"东城交界 · 寮步竹园", rating:"顶级", approx:false,
+    addr:"寮步镇竹园创新一路27号1栋105-106室（近东城片区工厂）", coord:[23.029293,113.833150],
+    dishes:["辣椒炒肉","下饭湘菜"],
+    review:"这家是去工厂的时候，19.9 能吃到辣椒炒肉而且巨下饭，性价比拉满；停车也是随便停，在路边停；鉴于味道和性价比，可以给到顶级。"
+  },
+  {
+    name:"Floury", area:"珠海香洲区 · 新香洲（香华路）", rating:"神の食物", approx:false, city:"珠海",
+    addr:"珠海市香洲区香华路181号新洲花园7-9栋3号", coord:[22.273754,113.551412],
+    dishes:["手工面包","盐面包","贝果","甜点下午茶"],
+    photo:"assets/shops/47.jpg",
+    review:"烘焙面包店，从烘焙面包到甜点下午茶，非常好吃；最主要的是，别人在卖三十四十的面包，他家价格只有十几二十，这个价格和味道完全没有对手；唯一需要注意的是，要盯着他们的小程序抢面包。西方不能失去耶路撒冷，中国不能没有 Floury，给到神级。"
+  },
+  {
+    name:"黔大嫂酸汤火锅", area:"南城 · 宏成装饰城", rating:"顶级", approx:false,
+    addr:"南城街道宏城国际家居装饰城B区13栋101号", coord:[22.980145,113.723447],
+    dishes:["贵州酸汤锅底","鲜牛肉","自助野菜"],
+    review:"汤底是酸汤汤底，然后牛肉也是鲜牛肉。亮点是她家自助野菜，无限自助，酸汤锅底烫蔬菜，可以一直吃！每次感觉蔬菜吃少了，就会去刷一趟自助蔬菜。评级给到“顶级”。"
+  },
+  {
+    name:"烤试", area:"南城 · 西平（新中银金色华庭）", rating:"NPC", approx:false,
+    addr:"南城街道新城中路1号194室（新中银·金色华庭）", coord:[22.992978,113.748846],
+    dishes:["东北烧烤","东北料理","烤串"],
+    adjust:{ date:"2026年12月15日", from:"顶级", to:"NPC", note:"店内不禁烟，太臭了，味道也没之前好吃，生蚝没有很新鲜。" },
+    review:"位于南城/西平的一家东北菜，东北烧烤。店里面是做东北料理的，偶然路过进去吃，果真不错。烧烤这东西得趁热吃，烫烫的吃，味道没得说，烧烤界的第一梯队。我屋里呀嘿哈撒给是废废已废废，给到一个‘顶级’！"
+  },
+  {
+    name:"北来顺饺子馆（莞太路店）", area:"南城 · 莞太路 / 胜和", rating:"顶级", approx:false,
+    addr:"南城街道莞太路胜和东苑楼1号（南城医院旁，近元美地铁站）", coord:[23.019366,113.743417],
+    dishes:["肝腰合炒","地三鲜","家常凉菜","小鸡炖蘑菇","地锅鸡"],
+    photo:"assets/shops/50.jpg",
+    review:"东莞东北菜的第一梯队，曾经有几次去吃，感觉换厨师了，味道变了，几度想放弃这家东北菜。但是舍不得肝腰合炒、地三鲜、家常凉菜、小鸡炖蘑菇、地锅鸡等等，后来老板好像又把味道调整回来了。依旧好吃，乌漆麻漆一给给，马奇一给给～给到“顶级”！"
+  },
+  {
+    name:"榕记鸡煲（南城店）", area:"南城 · 三元里 / 塘贝", rating:"顶级", approx:false,
+    addr:"南城三元里社区塘贝一路南城花卉世界61号铺（保利珑远广场后）", coord:[23.005862,113.739051],
+    dishes:["药材鸡煲（鸡肉切片涮）","蛇","华丰面"],
+    photo:"assets/shops/51.jpg",
+    review:"吃鸡煲火锅的，还有蛇吃。药材汤底，很有滋补的风格。冬天冷天可以去吃鸡煲，鸡肉是切片涮的，吃完肉，烫个华丰面，冬天在店里来上这么一锅，边吃边脱羽绒服和毛衣。给到“顶级”"
+  },
+  {
+    name:"众品炜记·阳山鸡美食·桑拿鸡（南城店）", area:"南城 · 莞太路 / 白马", rating:"顶级", approx:false,
+    addr:"南城街道莞太路白马路段370号1栋101", coord:[22.983541,113.710593],
+    dishes:["桑拿鸡","阳山鸡","鸡汁汤底"],
+    review:"就在莞太路边，有独立停车场。高级食材往往只需要简单的烹饪方式，鸡要有鸡味！这家就是桑拿鸡，蒸完的鸡汁流进下面的汤底，化作春泥更护花！！这对于老广来说，真受不了。这家店在大朗也有分店，大朗的店人多，南城这家不怎么多人。给到“顶级”"
+  },
+  {
+    name:"洛芊芊·鲜果茶铺（海德汇一城店）", area:"南城 · 鸿福路 / 第一国际", rating:"夯", approx:false,
+    addr:"南城街道鸿福路200号第一国际财富中心5栋114室（海德汇一城）", coord:[23.009625,113.756325],
+    dishes:["鲜果茶"],
+    photo:"assets/shops/53.jpg",
+    review:"虽然它只是一家饮品店，但是它的果茶很有水果味，不是勾兑，也不是 NFC 浓缩果汁，是鲜果打出来的真真正正的水果茶。堂堂正正做人，喝真真正正的鲜果茶，洛芊芊我直接给到“夯”！"
+  },
+  {
+    name:"喜临城美食（喜临美食城）", area:"东城 · 同沙 / 钟屋围", rating:"顶级", approx:true,
+    addr:"东城街道莞长路东城段73号101室（牛山钟屋围商业一街，近同沙公园地铁站；点位示意，以导航搜索为准）", coord:[22.967310,113.801812],
+    dishes:["猪皮煲","炒鹅肠","烧鸡"],
+    review:"在同沙水库附近的一家老野饭，猪皮煲，炒鹅肠、烧鸡都不错，味道好，现在人是越来越多了，停车也不方便，因为周围的店铺都自己占了门前的车位，但是停车的大部分是食客，所以很少位置可以停车。综合评级：“顶级”。"
+  },
+  {
+    name:"伊犁之春（酒吧街店）", area:"东城 · 酒吧街 / 新世界花园", rating:"人上人", approx:false,
+    addr:"东城街道东城东路新世界花园商业街1023号（酒吧街）", coord:[23.018837,113.784174],
+    dishes:["椒麻羊排","羊肉串","大盘鸡","羊肉拌面"],
+    review:"吃新疆菜的餐厅，怎么说呢，味道是不错了，但是这个价格有点高，我也不知道是不是新疆菜普遍现象，不过确实蛮贵。不介意预算的可以试试，新疆菜就是肉足，而且他家羊肉做法蛮丰富的。评级给到‘人上人’。"
+  },
+  {
+    name:"春兰水煮鱼（乌石岗·东城店）", area:"东城 · 乌石岗", rating:"顶级", approx:false,
+    addr:"东城乌石岗商业路52号102（东城十三碗美食广场西北门旁，原春兰水煮鱼东城店，现广式水煮鱼）", coord:[23.024308,113.789232],
+    dishes:["水煮鱼","牛肉","鲜虾"],
+    review:"藏在乌石岗的平价水煮鱼，除了没什么堂食空间外，没啥缺点了。一百出头吃一大盆水煮鱼和下面的配菜，退盆还能还你10块钱。而且牛肉品质也是不错的，虾是鲜虾，虾这个东西新不新鲜一吃就知道，所以我给到‘顶级’。"
+  },
+  {
+    name:"松花江上", area:"松山湖 · 园区", rating:"NPC", approx:true,
+    addr:"寮步镇总部二路2号（松山湖万象汇附近，东北菜烧烤）", coord:[22.948000,113.892000],
+    dishes:["东北菜","烧烤"],
+    review:"东北菜馆，但是开在松山湖这种牛马园区显得有点没那么地道。店里有烧烤也有东北菜，整体口味和出品中规中矩吧，公司聚餐吃过一次，Normal。给到一个NPC。"
+  },
+  {
+    name:"湘汁源（中天国际金融园）", area:"松山湖 · 中天国际金融园", rating:"NPC", approx:true,
+    addr:"松山湖科技十路国际金融创新园27号研发楼1层105-107、2层", coord:[22.948000,113.892000],
+    dishes:["湘菜"],
+    review:"吃湘菜的，我记得菜品是蛮贵的，就是湘菜。湘菜我是广东胃，确实品不出来，反正不难吃，但对我也不算惊艳。还是中规中矩，NPC。"
+  },
+  {
+    name:"费大厨（东莞万象汇）", area:"松山湖 · 万象汇", rating:"人上人", approx:true,
+    addr:"寮步镇新城路11号东莞松山湖万象汇5层L515", coord:[22.948000,113.892000],
+    dishes:["辣椒炒肉","湘菜"],
+    review:"费大厨的风很大，但是实际去吃过之后感觉也就那样，辣椒炒肉还不如普通湘菜馆的，没吃过可以试一试，如果要排队很久那大可不必了。人上人吧。"
+  },
+  {
+    name:"荣芙蓉（绿荷居店）", area:"寮步 · 绿荷居", rating:"NPC", approx:true,
+    addr:"寮步镇松山湖科技产业园北部绿荷居A50-A59号", coord:[22.997000,113.972000],
+    dishes:["湘菜"],
+    review:"这一家和湘汁源一样，属于湘菜，确实给不出什么评价。中规中矩，我只能给到NPC."
+  },
+  {
+    name:"凯悦酒店自助餐", area:"松山湖 · 凯悦酒店", rating:"拉完了", approx:true,
+    addr:"松山湖沁园路与礼宾路交叉口东南角，松山湖凯悦酒店1楼咖啡厅自助餐", coord:[22.948000,113.892000],
+    dishes:["海鲜自助","自助餐"],
+    review:"说起这个酒店自助餐，真有点生气的。价格很高，但是海鲜是演员，海鲜不能从水池里捞。完全没有性价比可言，而且门票不便宜哦，这个价格我去吃别人菜馆的海鲜都行了。我给一个“拉完了”。"
+  },
+  {
+    name:"根记农家菜", area:"寮步 · 镇区", rating:"人上人", approx:true,
+    addr:"上底福田村上福北路8号（寮步，农家菜）", coord:[22.988000,113.961000],
+    dishes:["家常菜","白灼牛百叶"],
+    review:"这家店我们也是跟小红书去打卡的，但是就是普通家常菜，价格可不便宜，一个白灼牛百叶好像也要70-90元左右，后面我就没有再去吃了，因为感觉不太值。综合评级“人上人”。"
+  },
+  {
+    name:"豫宛香河南菜", area:"寮步 · 凫山 / 良平", rating:"人上人", approx:true,
+    addr:"寮步镇凫山村金横街13号（凫山店；良平另有分店）", coord:[22.991000,113.960000],
+    dishes:["羊汤面","打卤面","风味茄子","凉菜","卤菜"],
+    review:"这家店在寮步凫山和寮步良平都有开店，去这里主要是为了吃个羊汤面或者羊汤面或者打卤面，风味茄子挺好吃，但是炸过的东西冷了就不好吃了，要趁热吃。剩下的都是凉菜，或是提前卤好的菜，就难评。综合来说还是可以的，给个“人上人”。"
+  },
+  {
+    name:"蚬皇", area:"东城 · 雍华庭", rating:"人上人", approx:true,
+    addr:"东糖花园东城路03-04号铺（近雍华庭）", coord:[23.031965,113.768339],
+    dishes:["水乡菜","烧鸡"],
+    review:"这家店在东城雍华庭附近，这个店的出品就是水乡菜，总的来说只能说是普普通通。同样有烧鸡，但是我觉得同类店铺来说，明家饭香味道更好，只能是明家饭香的平替吧，可以给到一个“人上人”"
+  },
+  {
+    name:"飨食老友粉", area:"东城 · 主山", rating:"夯", approx:true,
+    addr:"东城街道高田坊商业街105号103铺位", coord:[23.040000,113.795000],
+    dishes:["老友粉"],
+    review:"这家店是我吃过东莞最贴近南宁当地口味的老友粉，非常正宗，值得推荐。但是好店都容易被曝光之后，大排长龙。这家店无需多言，给到“夯”！"
+  },
+  {
+    name:"烧鸡皇后", area:"东城 · 主山槌子街", rating:"人上人", approx:true,
+    addr:"东城主山社区槌子街44号107室", coord:[23.047000,113.802000],
+    dishes:["平价烧鸡","炒粉","宵夜大排档"],
+    review:"在主山槌子街里的大排档，装修风格叙利亚，环境也不咋地。胜在出品很便宜，平价的烧鸡、炒粉宵夜档。综合给一个“人上人”。"
+  },
+  {
+    name:"广西米粉集市", area:"东城 · 主山槌子街", rating:"人上人", approx:true,
+    addr:"槌子街与槌子大街横巷交叉口西北20米", coord:[23.047000,113.802000],
+    dishes:["螺蛳粉","炒螺蛳粉"],
+    review:"这家店是吃螺蛳粉的，螺蛳粉和老友粉也不一样。味道还行吧，没有很差也没有很好，但是有炒螺蛳粉，东莞这边很少炒螺蛳粉吃，这家有。同样在槌子街，综合给到一个“人上人”。"
+  },
+  {
+    name:"探椰糖水", area:"东城 · 主山槌子街", rating:"顶级", approx:true,
+    addr:"东城槌子大街48号104铺", coord:[23.047000,113.802000],
+    dishes:["海南清补凉","糖水"],
+    review:"同样是槌子街，这家店地理位置不好，原本老板是打算收摊回海南的，在小红书发了一条告别帖子后，被网友救回来了，都准备开分店了。这个店的糖水有很多口味，主打的好像是海南清补凉，味道不错。综合给个“顶级”。"
+  },
+  {
+    name:"吾以餐厅（光大We谷A区店）", area:"松山湖 · 光大We谷", rating:"拉完了", approx:true,
+    addr:"松山湖总部二路光大WE谷A区A1-1栋", coord:[22.948000,113.892000],
+    dishes:["自选称重菜","食堂快餐"],
+    review:"这是自选菜食堂，但是打菜请你谨慎。我吃到过一次，东西是生的再也没光顾过。而且，普通一点菜，很容易一顿饭吃 30-40 元，刺客天花板非你莫属，给到“拉完了”。"
+  }
+];
+
+const RCOLOR = {"神の食物":"#8a6510","夯":"#c0392b","顶级":"#e07144","人上人":"#2f8f83","NPC":"#9a9186","拉完了":"#5c554d"};
+const RICON = {
+  "神の食物":"assets/icons/god.png",
+  "夯":"assets/icons/hang.png",
+  "顶级":"assets/icons/top.png",
+  "人上人":"assets/icons/mid.png",
+  "NPC":"assets/icons/npc.png",
+  "拉完了":"assets/icons/low.png"
+};
+let activeRating = "all";
+let activeIndex = -1;
+let map = null, markers = [];
+
+function navUrl(item){
+  const city = item.city || "东莞";
+  const kw = encodeURIComponent(item.name + " " + city + " " + (item.addr||""));
+  return "https://uri.amap.com/search?keyword=" + kw + "&city=" + encodeURIComponent(city) + "&src=jimfood&callnative=1";
+}
+
+/* ---------- 列表（不依赖地图，先渲染） ---------- */
+const list = document.getElementById("list");
+const count = document.getElementById("count");
+const search = document.getElementById("search");
+
+function filtered(){
+  const q = search.value.trim().toLowerCase();
+  return DATA.map((item,i)=>({item,i})).filter(({item})=>{
+    if(activeRating!=="all" && item.rating!==activeRating) return false;
+    if(!q) return true;
+    const hay=(item.name+item.area+item.addr+item.dishes.join("")+item.review+(item.adjust?item.adjust.note:"")).toLowerCase();
+    return hay.includes(q);
+  });
+}
+
+function renderList(){
+  const rows = filtered();
+  count.textContent = "共 " + rows.length + " 家";
+  if(rows.length===0){ list.innerHTML='<div class="empty">没有匹配的店铺，换个关键词试试。</div>'; return; }
+  list.innerHTML = rows.map(({item,i})=>{
+    const dishes = item.dishes.map(d=>"<span>"+d+"</span>").join("");
+    const approx = item.approx ? '<span class="approx">点位示意</span>' : "";
+    const photo = item.photo ? '<img class="card-photo" src="'+item.photo+'" alt="'+item.name+'门面" onerror="this.remove()">' : "";
+    const adj = item.adjust ? '<div class="change-note">调整（'+item.adjust.date+'）：'+item.adjust.note+'<i class="badge" data-r="'+item.adjust.to+'">'+item.adjust.to+'</i></div>' : "";
+    return '<article class="card'+(i===activeIndex?" active":"")+'" data-i="'+i+'" data-r="'+item.rating+'">'+
+      '<div class="crow"><img class="r-icon" src="'+(RICON[item.rating]||"")+'" alt="'+item.rating+'"><h3>'+item.name+'</h3><span class="area">'+item.area+'</span></div>'+
+      photo+
+      '<div class="dishes">'+dishes+'</div>'+
+      '<div class="review">'+item.review+'</div>'+
+      adj+
+      '<div class="addr"><span>地址：'+item.addr+'</span>'+approx+
+      '<a class="nav" href="'+navUrl(item)+'" target="_blank" rel="noopener">导航 ↗</a></div>'+
+    '</article>';
+  }).join("");
+}
+
+function highlightCard(i){
+  document.querySelectorAll(".card").forEach(c=>c.classList.toggle("active",Number(c.dataset.i)===i));
+}
+
+list.addEventListener("click",e=>{
+  const card = e.target.closest(".card"); if(!card) return;
+  const i = Number(card.dataset.i);
+  activeIndex = i;
+  if(map && markers[i]){
+    map.flyTo(DATA[i].coord, Math.max(map.getZoom(),14), {duration:.5});
+    markers[i].openPopup();
+  }
+  highlightCard(i);
+});
+
+document.getElementById("filters").addEventListener("click",e=>{
+  const btn=e.target.closest(".chip"); if(!btn) return;
+  activeRating=btn.dataset.r;
+  document.querySelectorAll("#filters .chip").forEach(c=>c.classList.toggle("active",c===btn));
+  renderList();
+});
+search.addEventListener("input",renderList);
+renderList();
+
+/* ---------- 最新调整广播 ---------- */
+const noticeTrack=document.getElementById("noticeTrack");
+function renderNotice(){
+  const rows=DATA.map((item,i)=>({item,i})).filter(({item})=>item.adjust);
+  const html=rows.map(({item,i})=>{
+    const a=item.adjust;
+    return '<div class="notice-item" data-i="'+i+'">'+
+      '<div class="notice-row1"><span class="notice-date">'+a.date+'</span><span class="notice-name">'+item.name+'</span>'+
+      '<span class="notice-rank"><i class="badge" data-r="'+a.from+'">'+a.from+'</i><span class="arrow">→</span><i class="badge" data-r="'+a.to+'">'+a.to+'</i></span></div>'+
+      '<div class="notice-note">'+a.note+'</div></div>';
+  }).join("");
+  noticeTrack.innerHTML=html+html;
+}
+noticeTrack.addEventListener("click",e=>{
+  const el=e.target.closest(".notice-item"); if(!el) return;
+  const i=Number(el.dataset.i);
+  activeIndex=i; renderList(); highlightCard(i);
+  if(map&&markers[i]){ map.flyTo(DATA[i].coord,Math.max(map.getZoom(),14),{duration:.5}); markers[i].openPopup(); }
+});
+renderNotice();
+
+/* ---------- 地图（Leaflet 加载成功才初始化，失败不影响收藏夹） ---------- */
+function initMap(){
+  if(typeof L === "undefined"){ document.body.classList.add("no-map"); return; }
+  try{
+    map = L.map("map",{zoomControl:true,attributionControl:false,minZoom:10,maxZoom:17});
+    L.tileLayer("https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}",{
+      subdomains:"1234", maxZoom:17
+    }).addTo(map);
+
+    DATA.forEach((item,i)=>{
+      const color = RCOLOR[item.rating] || "#9a9186";
+      const short = item.name.replace(/[（(][^）)]*[)）]/g,"").trim();
+      const dir = item.tipDir==="left" ? "left" : "right";
+      const icon = L.divIcon({
+        className:"pin-icon",
+        html:
+          '<div class="pin-wrap" dir="'+dir+'">'+
+            '<div class="pin-dot">'+
+              '<div class="pin-pulse" style="background:'+color+'"></div>'+
+              '<div class="pin-core" style="background:'+color+'"></div>'+
+            '</div>'+
+            '<span class="lab" style="border-left-color:'+color+'">'+short+'</span>'+
+          '</div>',
+        iconSize:[22,22], iconAnchor:[11,11]
+      });
+      const marker = L.marker(item.coord,{icon}).addTo(map);
+      const approx = item.approx ? '<div class="p-addr">点位按邻店关系示意，以导航搜索为准</div>' : "";
+      const pphoto = item.photo ? '<img class="p-photo" src="'+item.photo+'" alt="'+item.name+'门面" onerror="this.remove()">' : "";
+      const padj = item.adjust ? '<div class="change-note">调整（'+item.adjust.date+'）：'+item.adjust.note+'<i class="badge" data-r="'+item.adjust.to+'">'+item.adjust.to+'</i></div>' : "";
+      marker.bindPopup(
+        '<div class="popup-card">'+
+          '<div class="p-head"><img class="r-icon r-icon-pop" src="'+(RICON[item.rating]||"")+'" alt="'+item.rating+'"><h4>'+item.name+'</h4></div>'+
+          pphoto+
+          '<div class="p-area">'+item.area+'</div>'+
+          '<div class="p-review">'+item.review+'</div>'+
+          padj+
+          '<div class="p-addr">地址：'+item.addr+'</div>'+approx+
+          '<a href="'+navUrl(item)+'" target="_blank" rel="noopener">高德导航前往</a>'+
+        '</div>'
+      );
+      marker.on("click",()=>{ activeIndex=i; renderList(); highlightCard(i); });
+      markers.push(marker);
+    });
+
+    const bounds = L.latLngBounds(DATA.map(d=>d.coord));
+    map.fitBounds(bounds.pad(0.18));
+    map.whenReady(()=> setTimeout(()=>map.invalidateSize(),200));
+  }catch(err){
+    document.body.classList.add("no-map");
+  }
+}
+
+initMap();
+</script>
+</body>
+</html>
